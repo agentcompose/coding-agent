@@ -4,10 +4,20 @@
   "description": "A configurable, spec-compliant coding worker for AgentCompose: wraps the pi coding-agent loop (read/edit/write/bash over a scoped, disposable workspace) behind the capability \"code\", producing a summary plus the diffs it made.",
   "license": "Apache-2.0",
   "homepage": "https://agentcompose.dev",
-  "repository": { "type": "git", "url": "git+https://github.com/agentcompose/coding-agent.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agentcompose/coding-agent.git"
+  },
   "type": "module",
-  "engines": { "node": ">=20" },
-  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -24,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@agentcompose/sdk": "file:../sdk-typescript",
+    "@agentcompose/sdk": "^0.1.2",
     "@earendil-works/pi-coding-agent": "^0.79.1"
   },
   "devDependencies": {
