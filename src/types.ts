@@ -67,8 +67,19 @@ export interface CodingResult {
   workspace: string;
 }
 
+/** A minimal manual span surface, a structural subset of the SDK's SpanHandle.
+ *  Declared locally so the run loop need not import the SDK to be traced. */
+export interface CodingSpan {
+  attr(key: string, value: string | number | boolean): unknown;
+  event(name: string, attributes?: Record<string, string | number | boolean>): unknown;
+  end(opts?: { status?: "ok" | "error" | "unset"; error?: { code: number; message: string } }): void;
+}
+
 /** Side-channel for streamed progress + incremental assistant text. */
 export interface CodingEmitter {
   progress(percent: number, message: string): void;
   delta(text: string): void;
+  /** Open a manually-ended span (one per tool execution). Optional: absent in offline
+   *  tests or on an SDK without tracing, in which case the run proceeds untraced. */
+  startSpan?(opts: { name: string; kind?: string; attributes?: Record<string, string | number | boolean> }): CodingSpan;
 }

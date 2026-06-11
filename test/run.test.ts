@@ -50,6 +50,30 @@ test("runCoding streams text deltas to the emitter", async () => {
   assert.equal(deltas.join(""), "Hello world");
 });
 
+test("runCoding opens and closes a span per tool execution when tracing is available", async () => {
+  const session = fakeSession([
+    { type: "tool_execution_start", toolName: "read" },
+    { type: "tool_execution_end", toolName: "read", isError: false },
+    { type: "tool_execution_start", toolName: "write" },
+    { type: "tool_execution_end", toolName: "write", isError: true },
+    { type: "turn_end", message: { content: [{ type: "text", text: "done" }] } },
+  ]);
+  const spans: { name: string; status?: string }[] = [];
+  const emit = {
+    progress: () => {},
+    delta: () => {},
+    startSpan: (o: { name: string }) => {
+      const rec: { name: string; status?: string } = { name: o.name };
+      spans.push(rec);
+      return { attr: () => undefined, event: () => undefined, end: (e?: { status?: string }) => (rec.status = e?.status ?? "ok") };
+    },
+  };
+  await runCoding(session as any, "go", { emit });
+  assert.deepEqual(spans.map((s) => s.name), ["tool:read", "tool:write"]);
+  assert.equal(spans[0].status, "ok");
+  assert.equal(spans[1].status, "error", "a failed tool ends its span with error status");
+});
+
 test("runCoding surfaces a pre-aborted signal and stops", async () => {
   const session = fakeSession([{ type: "turn_end", message: { content: [{ type: "text", text: "x" }] } }], {
     hang: true,

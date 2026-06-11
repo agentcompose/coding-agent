@@ -2,7 +2,7 @@
 // worker's emitter + a structured result. This is the adapter's "translation layer":
 // pi events → AgentCompose progress/message, and pi's final narration → our summary.
 
-import type { CodingEmitter } from "./types.ts";
+import type { CodingEmitter, CodingSpan } from "./types.ts";
 
 /** Pull the text blocks out of a pi assistant message. */
 function messageText(message: unknown): string {
@@ -45,6 +45,9 @@ export async function runCoding(
 ): Promise<RunOutcome> {
   const { emit, signal, maxTurns } = opts;
   const toolsUsed: string[] = [];
+  // Open spans awaiting their matching tool_execution_end. pi runs tools sequentially per
+  // turn, so a LIFO stack pairs start↔end correctly without a tool-call id.
+  const openSpans: CodingSpan[] = [];
   let lastText = "";
   let turns = 0;
   let aborted = false;
@@ -66,7 +69,13 @@ export async function runCoding(
       case "tool_execution_start":
         toolsUsed.push(ev.toolName);
         emit?.progress(Math.min(95, 5 + toolsUsed.length * 7), `running ${ev.toolName}`);
+        if (emit?.startSpan) openSpans.push(emit.startSpan({ name: `tool:${ev.toolName}`, kind: "tool" }));
         break;
+      case "tool_execution_end": {
+        const span = openSpans.pop();
+        if (span) span.end(ev.isError ? { status: "error" } : { status: "ok" });
+        break;
+      }
       case "turn_end": {
         turns += 1;
         const t = messageText(ev.message);
@@ -84,6 +93,8 @@ export async function runCoding(
     await session.prompt(goal);
   } finally {
     unsubscribe();
+    // Close any spans whose end event never arrived (e.g. an aborted run).
+    while (openSpans.length) openSpans.pop()!.end({ status: "unset" });
     if (signal) signal.removeEventListener("abort", onAbort);
   }
 

@@ -19,4 +19,7 @@ First release. A configurable, spec-compliant coding worker.
   workspace path) plus a `changes.patch` artifact; streamed progress and assistant text.
 - Injectable `sessionFactory` seam so pi is swappable behind the unchanged descriptor (and the
   worker is testable offline).
+- **Optional tracing**: opens a `coding.run` domain span with a child span per tool execution
+  (`tool:<name>`, ended ok/error) when the host SDK provides `ctx.trace`; degrades to a no-op
+  on SDKs without tracing, so the worker runs identically either way.
 - Config: `workspace`, `keepWorkspace`, `tools`, `maxTurns`, `instructions`, `provider`.

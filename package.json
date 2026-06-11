@@ -24,7 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@agentcompose/sdk": "^0.1.1",
+    "@agentcompose/sdk": "file:../sdk-typescript",
     "@earendil-works/pi-coding-agent": "^0.79.1"
   },
   "devDependencies": {

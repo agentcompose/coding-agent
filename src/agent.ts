@@ -45,6 +45,18 @@ function toText(parts: Part[]): string {
 const num = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
 
+/** The optional tracing surface (a subset of the SDK's TraceApi), accessed defensively so
+ *  the worker neither hard-depends on ctx.trace nor breaks on an SDK that lacks it. */
+interface OptionalSpan {
+  attr(k: string, v: string | number | boolean): unknown;
+  event(n: string, a?: Record<string, string | number | boolean>): unknown;
+  end(opts?: { status?: "ok" | "error" | "unset" }): void;
+}
+interface OptionalTrace {
+  startSpan(opts: { name: string; kind?: string; attributes?: Record<string, string | number | boolean> }): OptionalSpan;
+  span<T>(opts: { name: string; kind?: string; attributes?: Record<string, string | number | boolean> }, fn: () => Promise<T>): Promise<T>;
+}
+
 /** Build the coding worker. Pass your gateway defaults; secrets resolve from env via SecretRef. */
 export function makeCodingAgent(opts: CodingAgentOptions = {}): AgentDefinition {
   const d = opts.defaults ?? {};
@@ -136,6 +148,7 @@ export function makeCodingAgent(opts: CodingAgentOptions = {}): AgentDefinition 
       ctx.progress(2, `working in ${ws.dir}`);
 
       let built: BuiltSession | undefined;
+      const trace = (ctx as unknown as { trace?: OptionalTrace }).trace;
       try {
         built = await factory({
           provider,
@@ -144,14 +157,16 @@ export function makeCodingAgent(opts: CodingAgentOptions = {}): AgentDefinition 
           instructions: str(cfg.instructions),
         });
 
-        const outcome = await runCoding(built.session, task, {
-          emit: {
-            progress: (percent, message) => ctx.progress(percent, message),
-            delta: (text) => ctx.message({ kind: "text", text }),
-          },
-          signal: ctx.signal,
-          maxTurns: num(cfg.maxTurns, 30),
-        });
+        const emit = {
+          progress: (percent: number, message: string) => ctx.progress(percent, message),
+          delta: (text: string) => ctx.message({ kind: "text", text }),
+          startSpan: trace ? (o: { name: string; kind?: string }) => trace.startSpan(o) : undefined,
+        };
+        const drive = () => runCoding(built!.session, task, { emit, signal: ctx.signal, maxTurns: num(cfg.maxTurns, 30) });
+        // A domain span wraps the whole model-driven run; per-tool spans nest under it.
+        const outcome = trace
+          ? await trace.span({ name: "coding.run", kind: "code", attributes: { model: built.modelId } }, drive)
+          : await drive();
 
         const { changes, patch } = hasGit() ? await ws.changes() : { changes: [], patch: "" };
 
